@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Title</title>
+    <title>Photography Portfolio Gallery</title>
     <!-- Browser Tab Icon (Favicon) -->
     <link rel="icon" type="image/svg+xml" href="images/d820d9c3-172f-4e38-894d-d45b430bb489-photoaidcom-cropped.jpg">
     <!-- Tailwind CSS CDN -->
@@ -52,25 +52,39 @@
             background: #d4d4d8;
         }
 
-        /* GPU-promoted digital film noise layer positioned BEHIND photos & content */
-        .film-noise-bg {
+        /* Completely static, GPU-promoted white film-grain & digital sensor noise layer */
+        .film-grain-bg {
             position: fixed;
             inset: 0;
             z-index: 0;
             pointer-events: none;
             transform: translateZ(0);
-            will-change: transform;
-            background: radial-gradient(circle at 50% 45%, #ffffff 0%, #f5f5f3 75%, #ecece9 100%);
+            background: radial-gradient(circle at 50% 45%, #ffffff 0%, #f6f6f4 72%, #ecece9 100%);
         }
 
-        .film-noise-canvas {
+        /* Crisp high-DPI static digital sensor noise + organic film grain layers */
+        .film-grain-texture {
             position: absolute;
             inset: 0;
             width: 100%;
             height: 100%;
-            opacity: 0.055; /* Adjust between 0.03 (subtle) and 0.09 (heavier sensor noise) */
+            opacity: 0.085;
             mix-blend-mode: multiply;
-            image-rendering: pixelated;
+            background-repeat: repeat;
+            background-size: 180px 180px;
+        }
+
+        /* Subtle micro-fibrous film relief layered over the static digital speckle */
+        .film-grain-relief {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0.22;
+            mix-blend-mode: multiply;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='staticFilmGrain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.15' numOctaves='3' seed='19' stitchTiles='stitch' result='grain'/%3E%3CfeColorMatrix type='saturate' values='0.15'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23staticFilmGrain)' opacity='0.35'/%3E%3C/svg%3E");
+            background-repeat: repeat;
+            background-size: 240px 240px;
         }
 
         /* Pronounced 90s scanned-print / photocopy ink-bleed texture on text & icons */
@@ -144,9 +158,10 @@
         </defs>
     </svg>
 
-    <!-- Animated Digital Film Noise Background -->
-    <div class="film-noise-bg" aria-hidden="true">
-        <canvas id="film-noise-canvas" class="film-noise-canvas"></canvas>
+    <!-- Static White Digital Sensor Noise + Tactile Film Grain Background -->
+    <div class="film-grain-bg" aria-hidden="true">
+        <div id="film-grain-texture" class="film-grain-texture"></div>
+        <div class="film-grain-relief"></div>
     </div>
 
     <!-- TOP HEADER WITH RIGHT ALIGNED HEADLINE & REVEALABLE SOCIAL ICONS -->
@@ -243,83 +258,63 @@
     <script>
         /**
          * =========================================================================
-         * DIGITAL FILM NOISE GENERATOR (24fps cinema cadence, subtle RGB sensor grain)
+         * STATIC HIGH-DPI DIGITAL SENSOR NOISE & FILM GRAIN GENERATOR
+         * Generates a single, crisp, zero-flicker static noise tile once on load.
          * =========================================================================
          */
-        (function initFilmNoise() {
-            const canvas = document.getElementById('film-noise-canvas');
-            if (!canvas) return;
-            const ctx = canvas.getContext('2d', { alpha: false });
+        (function initStaticFilmNoise() {
+            const textureEl = document.getElementById('film-grain-texture');
+            if (!textureEl) return;
 
-            // Pre-render a pool of noise tiles so playback uses zero CPU per frame
-            const TILE_SIZE = 256;
-            const FRAME_COUNT = 8;
-            const frames = [];
+            const TILE_SIZE = 360;
+            const offscreen = document.createElement('canvas');
+            offscreen.width = TILE_SIZE;
+            offscreen.height = TILE_SIZE;
+            const ctx = offscreen.getContext('2d');
+            if (!ctx) return;
 
-            for (let f = 0; f < FRAME_COUNT; f++) {
-                const offscreen = document.createElement('canvas');
-                offscreen.width = TILE_SIZE;
-                offscreen.height = TILE_SIZE;
-                const oCtx = offscreen.getContext('2d');
-                const imgData = oCtx.createImageData(TILE_SIZE, TILE_SIZE);
-                const data = imgData.data;
+            const imgData = ctx.createImageData(TILE_SIZE, TILE_SIZE);
+            const data = imgData.data;
 
-                for (let i = 0; i < data.length; i += 4) {
-                    // Base luminance noise + subtle digital RGB chroma speckle
-                    const luma = 175 + ((Math.random() - 0.5) * 140) | 0;
-                    const r = Math.min(255, Math.max(0, luma + (((Math.random() - 0.5) * 28) | 0)));
-                    const g = Math.min(255, Math.max(0, luma + (((Math.random() - 0.5) * 24) | 0)));
-                    const b = Math.min(255, Math.max(0, luma + (((Math.random() - 0.5) * 32) | 0)));
+            // Deterministic PRNG (Mulberry32) so the static grain pattern stays consistent
+            let seed = 0x5f3759df;
+            function nextRand() {
+                seed |= 0;
+                seed = (seed + 0x6D2B79F5) | 0;
+                let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+                t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+                return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+            }
 
-                    data[i] = r;
-                    data[i + 1] = g;
-                    data[i + 2] = b;
-                    data[i + 3] = 255;
+            // Box-Muller normal distribution helper for authentic Gaussian sensor noise
+            function nextGaussian() {
+                const u1 = Math.max(1e-6, nextRand());
+                const u2 = nextRand();
+                return Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
+            }
+
+            for (let i = 0; i < data.length; i += 4) {
+                // Fine Gaussian luminance grain + subtle RGB digital sensor chroma speckle
+                const luma = 185 + nextGaussian() * 34;
+                const r = Math.min(255, Math.max(0, (luma + nextGaussian() * 9) | 0));
+                const g = Math.min(255, Math.max(0, (luma + nextGaussian() * 7) | 0));
+                const b = Math.min(255, Math.max(0, (luma + nextGaussian() * 11) | 0));
+
+                data[i] = r;
+                data[i + 1] = g;
+                data[i + 2] = b;
+                data[i + 3] = 255;
+            }
+
+            ctx.putImageData(imgData, 0, 0);
+
+            // Convert once into a static background tile for zero ongoing CPU/GPU overhead
+            offscreen.toBlob((blob) => {
+                if (blob) {
+                    const url = URL.createObjectURL(blob);
+                    textureEl.style.backgroundImage = `url("${url}")`;
                 }
-
-                oCtx.putImageData(imgData, 0, 0);
-                frames.push(offscreen);
-            }
-
-            function resizeNoiseCanvas() {
-                // Render at half-resolution for authentic soft digital sensor grain & high FPS
-                const scale = 0.65;
-                canvas.width = Math.ceil(window.innerWidth * scale);
-                canvas.height = Math.ceil(window.innerHeight * scale);
-            }
-
-            resizeNoiseCanvas();
-            window.addEventListener('resize', resizeNoiseCanvas, { passive: true });
-
-            let frameIdx = 0;
-            let lastTime = 0;
-            const FPS_INTERVAL = 1000 / 24; // 24fps film cadence
-
-            function renderNoise(now) {
-                requestAnimationFrame(renderNoise);
-                if (document.hidden || now - lastTime < FPS_INTERVAL) return;
-                lastTime = now;
-
-                const tile = frames[frameIdx % FRAME_COUNT];
-                frameIdx++;
-
-                // Randomize tile offset per frame so the grain never looks like a repeating loop
-                const offsetX = -((Math.random() * TILE_SIZE) | 0);
-                const offsetY = -((Math.random() * TILE_SIZE) | 0);
-
-                for (let y = offsetY; y < canvas.height; y += TILE_SIZE) {
-                    for (let x = offsetX; x < canvas.width; x += TILE_SIZE) {
-                        ctx.drawImage(tile, x, y);
-                    }
-                }
-            }
-
-            // Respect reduced-motion preferences with a static single frame
-            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-                renderNoise(FPS_INTERVAL + 1);
-            } else {
-                requestAnimationFrame(renderNoise);
-            }
+            }, 'image/png');
         })();
 
         /**
@@ -364,13 +359,27 @@
             { src: "images/DSCF9002.jpg", date: "03.12.2026" }
         ];
 
-        const PREVIEW_FALLBACK_DIMENSIONS = [800, 1000];
+        // Varied aspect ratios for clean masonry fallback rendering when local files are absent
+        const FALLBACK_ASPECTS = [
+            [800, 1067],
+            [1000, 750],
+            [800, 1000],
+            [900, 1200],
+            [1080, 810],
+            [800, 1120]
+        ];
         const fallbackSvgCache = new Map();
+
+        function getFallbackDimensions(index = 0) {
+            return FALLBACK_ASPECTS[index % FALLBACK_ASPECTS.length];
+        }
 
         function createFallbackSVG(index = 0) {
             if (fallbackSvgCache.has(index)) return fallbackSvgCache.get(index);
-            const [w, h] = PREVIEW_FALLBACK_DIMENSIONS;
-            const uri = `data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}' viewBox='0 0 ${w} ${h}'%3E%3Crect width='${w}' height='${h}' fill='%23f4f4f5'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-family='monospace' font-size='16' fill='%23a1a1aa'%3EPhoto ${index + 1}%3C/text%3E%3C/svg%3E`;
+            const [w, h] = getFallbackDimensions(index);
+            const photo = displayPhotos[index];
+            const dateLabel = photo && photo.date ? formatDisplayDate(photo.date) : '';
+            const uri = `data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}' viewBox='0 0 ${w} ${h}'%3E%3Crect width='${w}' height='${h}' fill='%23f2f2ef'/%3E%3Crect x='1' y='1' width='${w - 2}' height='${h - 2}' fill='none' stroke='%23e4e4e7' stroke-width='2'/%3E%3Ctext x='50%25' y='48%25' dominant-baseline='middle' text-anchor='middle' font-family='monospace' font-size='20' fill='%2371717a'%3EPhoto ${String(index + 1).padStart(2, '0')}%3C/text%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='monospace' font-size='14' fill='%23a1a1aa'%3E${w} x ${h}${dateLabel ? ' · ' + dateLabel : ''}%3C/text%3E%3C/svg%3E`;
             fallbackSvgCache.set(index, uri);
             return uri;
         }
@@ -476,7 +485,7 @@
             const strokes = { 1: '%2318181b', 2: '%2371717a', 3: '%2318181b' };
             const label = labels[state] || 'cat1.png';
             const stroke = strokes[state] || '%2318181b';
-            return `data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cpath d='M18 28 L22 14 L30 22 L34 22 L42 14 L46 28 C48 34 45 46 32 46 C19 46 16 34 18 28 Z' fill='none' stroke='${stroke}' stroke-width='2.5' stroke-linejoin='round'/%3E%3Ctext x='50%25' y='58' text-anchor='middle' font-family='monospace' font-size='9' fill='${stroke}'%3E${label}%3C/text%3E%3C/svg%3E`;
+            return `data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cpath d='M18 28 L22 14 L30 22 L34 22 L42 14 L46 28 C48 34 45 46 32 46 C19 46 16 34 18 28 Z' fill='none' stroke='${stroke}' stroke-width='2.5' stroke-linejoin='round'/%3E%3Ccircle cx='26' cy='31' r='1.8' fill='${stroke}'/%3E%3Ccircle cx='38' cy='31' r='1.8' fill='${stroke}'/%3E%3Cpath d='M29 36 Q32 39 35 36' fill='none' stroke='${stroke}' stroke-width='2' stroke-linecap='round'/%3E%3Ctext x='50%25' y='58' text-anchor='middle' font-family='monospace' font-size='8' fill='${stroke}'%3E${label}%3C/text%3E%3C/svg%3E`;
         }
 
         [2, 3].forEach(s => {
@@ -623,8 +632,10 @@
 
         function buildPhotoCards() {
             sortPhotosDescending();
-            const defaultAspect = PREVIEW_FALLBACK_DIMENSIONS[1] / PREVIEW_FALLBACK_DIMENSIONS[0];
-            cardAspects = new Array(displayPhotos.length).fill(defaultAspect);
+            cardAspects = displayPhotos.map((_, idx) => {
+                const [w, h] = getFallbackDimensions(idx);
+                return h / w;
+            });
 
             photoCards = displayPhotos.map((photo, index) => {
                 const item = document.createElement('div');
@@ -634,7 +645,7 @@
 
                 const img = document.createElement('img');
                 img.src = photo.src;
-                img.alt = photo.alt || 'image';
+                img.alt = photo.alt || `Photograph ${index + 1}`;
                 img.decoding = 'async';
                 img.loading = index < 8 ? 'eager' : 'lazy';
                 if (index < 3) img.fetchPriority = 'high';
@@ -652,7 +663,8 @@
                     if (this.src !== fallback) {
                         this.src = fallback;
                     }
-                    cardAspects[index] = defaultAspect;
+                    const [w, h] = getFallbackDimensions(index);
+                    cardAspects[index] = h / w;
                     scheduleRelayout();
                 });
 
