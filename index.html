@@ -52,20 +52,25 @@
             background: #d4d4d8;
         }
 
-        /* GPU-promoted paper relief layer positioned BEHIND photos & content (z-index: 0) */
-        .paper-grain-bg {
+        /* GPU-promoted digital film noise layer positioned BEHIND photos & content */
+        .film-noise-bg {
             position: fixed;
             inset: 0;
             z-index: 0;
             pointer-events: none;
-            opacity: 0.35;
             transform: translateZ(0);
             will-change: transform;
-            background-image:
-                url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='paperRelief'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' seed='5' stitchTiles='stitch' result='noise'/%3E%3CfeDiffuseLighting in='noise' lighting-color='%23ffffff' surfaceScale='0.75'%3E%3CfeDistantLight azimuth='45' elevation='62'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23paperRelief)'/%3E%3C/svg%3E"),
-                linear-gradient(180deg, rgba(255, 255, 255, 0.25) 0%, rgba(235, 231, 223, 0.2) 100%);
-            background-repeat: repeat, no-repeat;
-            background-size: 160px 160px, 100% 100%;
+            background: radial-gradient(circle at 50% 45%, #ffffff 0%, #f5f5f3 75%, #ecece9 100%);
+        }
+
+        .film-noise-canvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0.055; /* Adjust between 0.03 (subtle) and 0.09 (heavier sensor noise) */
+            mix-blend-mode: multiply;
+            image-rendering: pixelated;
         }
 
         /* Pronounced 90s scanned-print / photocopy ink-bleed texture on text & icons */
@@ -108,7 +113,7 @@
         }
     </style>
 </head>
-<body class="relative min-h-screen bg-[#f9f8f5] font-sans antialiased selection:bg-zinc-200 selection:text-zinc-900 pt-2 pb-4 px-4 sm:pt-3 sm:pb-6 sm:px-6 lg:pt-4 lg:pb-8 lg:px-8">
+<body class="relative min-h-screen bg-[#fafaf8] font-sans antialiased selection:bg-zinc-200 selection:text-zinc-900 pt-2 pb-4 px-4 sm:pt-3 sm:pb-6 sm:px-6 lg:pt-4 lg:pb-8 lg:px-8">
 
     <!-- Subtle Scanned / 90s Outdoor Print Text & Icon Filter -->
     <svg class="sr-only" width="0" height="0" aria-hidden="true">
@@ -139,8 +144,10 @@
         </defs>
     </svg>
 
-    <!-- Subtle tactile paper relief texture over the background canvas only -->
-    <div class="paper-grain-bg" aria-hidden="true"></div>
+    <!-- Animated Digital Film Noise Background -->
+    <div class="film-noise-bg" aria-hidden="true">
+        <canvas id="film-noise-canvas" class="film-noise-canvas"></canvas>
+    </div>
 
     <!-- TOP HEADER WITH RIGHT ALIGNED HEADLINE & REVEALABLE SOCIAL ICONS -->
     <header class="relative z-10 max-w-[1920px] mx-auto flex justify-end items-center mb-2 sm:mb-3 lg:mb-4">
@@ -182,7 +189,7 @@
     </main>
 
     <!-- LIGHTBOX MODAL OVERLAY -->
-    <div id="lightbox" class="fixed inset-0 z-50 bg-[#f9f8f5] opacity-0 pointer-events-none flex flex-col justify-between p-4 sm:p-6 select-none cursor-pointer overflow-hidden" aria-hidden="true" role="dialog">
+    <div id="lightbox" class="fixed inset-0 z-50 bg-[#fafaf8]/95 opacity-0 pointer-events-none flex flex-col justify-between p-4 sm:p-6 select-none cursor-pointer overflow-hidden" aria-hidden="true" role="dialog">
        
         <!-- Lightbox Top Navigation Bar -->
         <div id="lightbox-topbar" class="flex justify-end items-center z-20 w-full pointer-events-none">
@@ -234,6 +241,87 @@
 
     <!-- JAVASCRIPT LOGIC -->
     <script>
+        /**
+         * =========================================================================
+         * DIGITAL FILM NOISE GENERATOR (24fps cinema cadence, subtle RGB sensor grain)
+         * =========================================================================
+         */
+        (function initFilmNoise() {
+            const canvas = document.getElementById('film-noise-canvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d', { alpha: false });
+
+            // Pre-render a pool of noise tiles so playback uses zero CPU per frame
+            const TILE_SIZE = 256;
+            const FRAME_COUNT = 8;
+            const frames = [];
+
+            for (let f = 0; f < FRAME_COUNT; f++) {
+                const offscreen = document.createElement('canvas');
+                offscreen.width = TILE_SIZE;
+                offscreen.height = TILE_SIZE;
+                const oCtx = offscreen.getContext('2d');
+                const imgData = oCtx.createImageData(TILE_SIZE, TILE_SIZE);
+                const data = imgData.data;
+
+                for (let i = 0; i < data.length; i += 4) {
+                    // Base luminance noise + subtle digital RGB chroma speckle
+                    const luma = 175 + ((Math.random() - 0.5) * 140) | 0;
+                    const r = Math.min(255, Math.max(0, luma + (((Math.random() - 0.5) * 28) | 0)));
+                    const g = Math.min(255, Math.max(0, luma + (((Math.random() - 0.5) * 24) | 0)));
+                    const b = Math.min(255, Math.max(0, luma + (((Math.random() - 0.5) * 32) | 0)));
+
+                    data[i] = r;
+                    data[i + 1] = g;
+                    data[i + 2] = b;
+                    data[i + 3] = 255;
+                }
+
+                oCtx.putImageData(imgData, 0, 0);
+                frames.push(offscreen);
+            }
+
+            function resizeNoiseCanvas() {
+                // Render at half-resolution for authentic soft digital sensor grain & high FPS
+                const scale = 0.65;
+                canvas.width = Math.ceil(window.innerWidth * scale);
+                canvas.height = Math.ceil(window.innerHeight * scale);
+            }
+
+            resizeNoiseCanvas();
+            window.addEventListener('resize', resizeNoiseCanvas, { passive: true });
+
+            let frameIdx = 0;
+            let lastTime = 0;
+            const FPS_INTERVAL = 1000 / 24; // 24fps film cadence
+
+            function renderNoise(now) {
+                requestAnimationFrame(renderNoise);
+                if (document.hidden || now - lastTime < FPS_INTERVAL) return;
+                lastTime = now;
+
+                const tile = frames[frameIdx % FRAME_COUNT];
+                frameIdx++;
+
+                // Randomize tile offset per frame so the grain never looks like a repeating loop
+                const offsetX = -((Math.random() * TILE_SIZE) | 0);
+                const offsetY = -((Math.random() * TILE_SIZE) | 0);
+
+                for (let y = offsetY; y < canvas.height; y += TILE_SIZE) {
+                    for (let x = offsetX; x < canvas.width; x += TILE_SIZE) {
+                        ctx.drawImage(tile, x, y);
+                    }
+                }
+            }
+
+            // Respect reduced-motion preferences with a static single frame
+            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                renderNoise(FPS_INTERVAL + 1);
+            } else {
+                requestAnimationFrame(renderNoise);
+            }
+        })();
+
         /**
          * =========================================================================
          * ADD NEW PHOTOS HERE
