@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Title</title>
+    <title>Samuel Au</title>
     <!-- Browser Tab Icon (Favicon) -->
     <link rel="icon" type="image/svg+xml" href="images/d820d9c3-172f-4e38-894d-d45b430bb489-photoaidcom-cropped.jpg">
     <!-- Tailwind CSS CDN -->
@@ -29,27 +29,27 @@
         img {
             -webkit-user-select: none;
             user-select: none;
-            -webkit-touch-callout: none;
+        /* Custom scrollbar styling matching the warm, slightly darker background tone without noise */
+        html {
+            scrollbar-width: thin;
+            scrollbar-color: #deded9 #f2f2ef;
         }
-
-        /* Hide scrollbars during full-screen modal open */
-        body.modal-open {
-            overflow: hidden;
-        }
-
-        /* Custom scrollbar styling for gallery page */
         ::-webkit-scrollbar {
             width: 8px;
         }
         ::-webkit-scrollbar-track {
-            background: #fdfdfc;
+            background: #f2f2ef;
         }
         ::-webkit-scrollbar-thumb {
-            background: #e4e4e7;
+            background: #deded9;
             border-radius: 4px;
+            border: 1px solid #f2f2ef;
         }
         ::-webkit-scrollbar-thumb:hover {
-            background: #d4d4d8;
+            background: #cfcfc9;
+        }
+        ::-webkit-scrollbar-thumb:active {
+            background: #bfbfb8;
         }
 
         /* Completely static, GPU-promoted white film-grain & digital sensor noise layer */
@@ -183,7 +183,7 @@
                         </svg>
                     </a>
 
-                    <a href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram" class="textured-ink p-1.5 text-zinc-900 hover:text-[#71717a] transition-colors duration-150">
+                    <a href="https://www.instagram.com/samuel_au_/" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram" class="textured-ink p-1.5 text-zinc-900 hover:text-[#71717a] transition-colors duration-150">
                         <svg class="w-5 h-5 sm:w-[22px] sm:h-[22px]" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
                             <rect width="20" height="20" x="2" y="2" rx="5" ry="5"></rect>
                             <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
@@ -194,7 +194,7 @@
 
                 <!-- Interactive Headline Trigger -->
                 <button id="headline-trigger" type="button" aria-expanded="false" aria-controls="social-icons" class="textured-ink text-2xl sm:text-3xl font-normal tracking-normal font-mono leading-none focus:outline-none transition-colors duration-150 cursor-pointer select-none">
-                    headline
+                    samuel au
                 </button>
             </div>
 
@@ -372,7 +372,7 @@
             { src: "images/DSCF4569.jpg", date: "02.08.2026" },
             { src: "images/DSCF4376.jpg", date: "02.08.2026" },
             { src: "images/DSCF8939.jpg", date: "30.11.2026" },
-            { src: "images/DSCF8899.jpg", date: "30.12.2026" },
+            { src: "images/DSCF8899.jpg", date: "03.12.2026" },
             { src: "images/DSCF9002.jpg", date: "03.12.2026" }
         ];
 
