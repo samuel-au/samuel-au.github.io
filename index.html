@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Photography Portfolio Gallery</title>
+    <title>Title</title>
     <!-- Browser Tab Icon (Favicon) -->
     <link rel="icon" type="image/svg+xml" href="images/d820d9c3-172f-4e38-894d-d45b430bb489-photoaidcom-cropped.jpg">
     <!-- Tailwind CSS CDN -->
@@ -62,7 +62,7 @@
             background: radial-gradient(circle at 50% 45%, #ffffff 0%, #f6f6f4 72%, #ecece9 100%);
         }
 
-        /* Crisp high-DPI static digital sensor noise + organic film grain layers */
+        /* Crisp high-DPI static digital sensor noise tile layer */
         .film-grain-texture {
             position: absolute;
             inset: 0;
@@ -85,6 +85,14 @@
             background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='staticFilmGrain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.15' numOctaves='3' seed='19' stitchTiles='stitch' result='grain'/%3E%3CfeColorMatrix type='saturate' values='0.15'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23staticFilmGrain)' opacity='0.35'/%3E%3C/svg%3E");
             background-repeat: repeat;
             background-size: 240px 240px;
+        }
+
+        /* Strict equal-width CSS Grid columns immune to image width or browser zoom drift */
+        #gallery-grid {
+            display: grid;
+            grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr));
+            align-items: start;
+            width: 100%;
         }
 
         /* Pronounced 90s scanned-print / photocopy ink-bleed texture on text & icons */
@@ -200,14 +208,19 @@
 
     <!-- MAIN CONTAINER - Pure Photo Collage Grid -->
     <main class="relative z-10 max-w-[1920px] mx-auto">
-        <div id="gallery-grid" class="flex items-start gap-3 sm:gap-4 lg:gap-5"></div>
+        <div id="gallery-grid" class="gap-3 sm:gap-4 lg:gap-5"></div>
     </main>
 
     <!-- LIGHTBOX MODAL OVERLAY -->
     <div id="lightbox" class="fixed inset-0 z-50 bg-[#fafaf8]/95 opacity-0 pointer-events-none flex flex-col justify-between p-4 sm:p-6 select-none cursor-pointer overflow-hidden" aria-hidden="true" role="dialog">
+        <!-- Matching Static Film Grain inside Lightbox -->
+        <div class="film-grain-bg" aria-hidden="true">
+            <div id="lightbox-grain-texture" class="film-grain-texture"></div>
+            <div class="film-grain-relief"></div>
+        </div>
        
         <!-- Lightbox Top Navigation Bar -->
-        <div id="lightbox-topbar" class="flex justify-end items-center z-20 w-full pointer-events-none">
+        <div id="lightbox-topbar" class="relative flex justify-end items-center z-20 w-full pointer-events-none">
             <button id="lightbox-close" class="p-2 hover:text-zinc-900 focus:outline-none transition-colors duration-150 text-zinc-500 group" title="Close (Esc)">
                 <svg class="w-6 h-6 transform group-hover:scale-110 transition-transform duration-150" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M6 6l12 12"></path>
@@ -216,7 +229,7 @@
         </div>
 
         <!-- Lightbox Main Stage -->
-        <div id="lightbox-stage" class="relative flex-1 min-h-0 w-full flex items-center justify-center my-2 sm:my-4 overflow-visible">
+        <div id="lightbox-stage" class="relative z-10 flex-1 min-h-0 w-full flex items-center justify-center my-2 sm:my-4 overflow-visible">
            
             <!-- Previous Button -->
             <button id="lightbox-prev" class="hidden landscape:block absolute left-2 sm:left-4 z-20 p-3 text-zinc-600 hover:text-zinc-900 hover:bg-zinc-200/70 rounded-full transition-all duration-150 focus:outline-none backdrop-blur-sm" title="Previous Image (Left Arrow)">
@@ -251,7 +264,7 @@
             </button>
         </div>
 
-        <div class="h-4"></div>
+        <div class="relative z-10 h-4"></div>
     </div>
 
     <!-- JAVASCRIPT LOGIC -->
@@ -264,7 +277,8 @@
          */
         (function initStaticFilmNoise() {
             const textureEl = document.getElementById('film-grain-texture');
-            if (!textureEl) return;
+            const lightboxTextureEl = document.getElementById('lightbox-grain-texture');
+            if (!textureEl && !lightboxTextureEl) return;
 
             const TILE_SIZE = 360;
             const offscreen = document.createElement('canvas');
@@ -309,12 +323,22 @@
             ctx.putImageData(imgData, 0, 0);
 
             // Convert once into a static background tile for zero ongoing CPU/GPU overhead
-            offscreen.toBlob((blob) => {
-                if (blob) {
-                    const url = URL.createObjectURL(blob);
-                    textureEl.style.backgroundImage = `url("${url}")`;
-                }
-            }, 'image/png');
+            const applyTileUrl = (url) => {
+                if (textureEl) textureEl.style.backgroundImage = `url("${url}")`;
+                if (lightboxTextureEl) lightboxTextureEl.style.backgroundImage = `url("${url}")`;
+            };
+
+            if (offscreen.toBlob) {
+                offscreen.toBlob((blob) => {
+                    if (blob) {
+                        applyTileUrl(URL.createObjectURL(blob));
+                    } else {
+                        applyTileUrl(offscreen.toDataURL('image/png'));
+                    }
+                }, 'image/png');
+            } else {
+                applyTileUrl(offscreen.toDataURL('image/png'));
+            }
         })();
 
         /**
@@ -620,9 +644,9 @@
                 });
         }
 
-        // Responsive column count (up to 5 columns on desktop)
+        // Responsive column count using CSS layout viewport width (unaffected by scrollbar or zoom subpixels)
         function getColumnCount() {
-            const width = window.innerWidth;
+            const width = document.documentElement.clientWidth || window.innerWidth;
             if (width >= 1280) return 5;
             if (width >= 1024) return 4;
             if (width >= 768) return 3;
@@ -639,7 +663,7 @@
 
             photoCards = displayPhotos.map((photo, index) => {
                 const item = document.createElement('div');
-                item.className = 'gallery-card relative group overflow-hidden bg-zinc-100 rounded-none cursor-pointer';
+                item.className = 'gallery-card min-w-0 w-full relative group overflow-hidden bg-zinc-100 rounded-none cursor-pointer';
                 item.dataset.photoIndex = String(index);
                 const formattedDate = formatDisplayDate(photo.date);
 
@@ -649,7 +673,7 @@
                 img.decoding = 'async';
                 img.loading = index < 8 ? 'eager' : 'lazy';
                 if (index < 3) img.fetchPriority = 'high';
-                img.className = 'w-full h-auto object-cover transition-transform duration-150 group-hover:scale-[1.015] group-hover:opacity-95';
+                img.className = 'block w-full max-w-full h-auto object-cover transition-transform duration-150 group-hover:scale-[1.015] group-hover:opacity-95';
 
                 img.addEventListener('load', function () {
                     if (this.naturalWidth > 0) {
@@ -696,6 +720,7 @@
 
         function renderGallery(force = false) {
             const colCount = getColumnCount();
+            galleryGrid.style.setProperty('--cols', String(colCount));
             if (!force && colCount === currentColCount) return;
             currentColCount = colCount;
 
@@ -709,7 +734,7 @@
 
             for (let i = 0; i < colCount; i++) {
                 const col = document.createElement('div');
-                col.className = 'flex-1 flex flex-col gap-3 sm:gap-4 lg:gap-5';
+                col.className = 'min-w-0 w-full overflow-hidden flex flex-col gap-3 sm:gap-4 lg:gap-5';
                 columns[i] = col;
                 fragment.appendChild(col);
             }
@@ -873,7 +898,7 @@
             isSlideAnimating = true;
             pendingSlideTargetIndex = direction === 'next' ? currentIndex + 1 : currentIndex - 1;
 
-            const width = window.innerWidth;
+            const width = document.documentElement.clientWidth || window.innerWidth;
             const targetX = direction === 'next' ? -width : width;
 
             const durationMs = source === 'keyboard' ? 520 : 380;
@@ -984,7 +1009,7 @@
         let isPinchingOrMultiTouch = false;
         let lastMultiTouchEndTime = 0;
         let touchMoveRafPending = false;
-        let cachedViewportWidth = window.innerWidth;
+        let cachedViewportWidth = document.documentElement.clientWidth || window.innerWidth;
 
         function getViewportScale() {
             return window.visualViewport ? window.visualViewport.scale : 1;
@@ -1037,7 +1062,7 @@
                     commitPendingSlide();
                 }
 
-                cachedViewportWidth = window.innerWidth;
+                cachedViewportWidth = document.documentElement.clientWidth || window.innerWidth;
                 touchStartX = e.touches[0].clientX;
                 touchStartY = e.touches[0].clientY;
                 touchStartTime = Date.now();
@@ -1128,12 +1153,27 @@
             dragAxis = null;
         }, { passive: true });
 
-        // Initialize Gallery on Load & Debounced Resize
-        window.addEventListener('DOMContentLoaded', () => renderGallery(true));
-        window.addEventListener('resize', () => {
+        // Handle viewport resize & browser zoom cleanly
+        function handleViewportChange() {
             clearTimeout(resizeTimer);
-            resizeTimer = setTimeout(() => renderGallery(false), 100);
-        }, { passive: true });
+            resizeTimer = setTimeout(() => renderGallery(false), 60);
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            renderGallery(true);
+
+            // Observe direct width changes on #gallery-grid during browser zoom
+            if (typeof ResizeObserver !== 'undefined' && galleryGrid) {
+                const gridObserver = new ResizeObserver(() => handleViewportChange());
+                gridObserver.observe(galleryGrid);
+            }
+        });
+
+        window.addEventListener('resize', handleViewportChange, { passive: true });
+
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', handleViewportChange, { passive: true });
+        }
     </script>
 </body>
 </html>
